@@ -16638,7 +16638,7 @@ function formatSleepDuration(hours) {
     const buckets = [
       {key: "about", icon: "👤", title: "Mon profil personnel", description: "Âge, taille, poids et contexte personnel", selectors: ".personal-profile-card,.physiological-context-card"},
       {key: "demo", icon: "🧪", title: "Démonstrations", description: "Profils et scénarios fictifs", selectors: ".lab-selector-panel,.demo-profile-card"},
-      {key: "meals", icon: "🍽️", title: "Repas et saisie", description: "Favoris et préférences de mes repas", selectors: ".meal-entry-mode-settings,.guided-entry-settings,.nutrition-source-profile-card,.recognized-elements-setting-card,.eating-reasons-setting-card,.future-meal-planning-setting-card,.profile-favorites-panel"},
+      {key: "meals", icon: "🍽️", title: "Repas et saisie", description: "Favoris et préférences de mes repas", selectors: ".meal-nutrient-settings-card,.meal-entry-mode-settings,.guided-entry-settings,.nutrition-source-profile-card,.recognized-elements-setting-card,.eating-reasons-setting-card,.future-meal-planning-setting-card,.profile-favorites-panel"},
       {key: "calories", icon: "🔥", title: "Calories et objectifs", description: "Affichage, estimations et cible calorique", selectors: ".calorie-balance-profile-card"},
       {key: "tracking", icon: "💧", title: "Suivi quotidien", description: "Hydratation, pas, Santé, ressentis et suppléments", selectors: ".steps-profile-card,.glucose-profile-card,.apple-health-profile-card,#waterGoal,#settingFeelingReminders,#supplementNameInput"},
       {key: "observations", icon: "👁️", title: "Observations", description: "Tendances, analyses et suggestions", selectors: "#settingInsights,#settingNutrition,#settingRecommendations,.professional-setting-card"},
@@ -17058,10 +17058,10 @@ function formatSleepDuration(hours) {
       document.querySelectorAll(".professional-setting-card,.professional-beta-entry,.professional-client-link-card,.professional-discussion").forEach(el => el.remove());
     }
     // Build the visual Profile groups NOW, before any later binding can interrupt renderProfile().
-    enhanceProfileWithAccordions();
     $("#app .stack")?.insertAdjacentHTML("beforeend", mealNutrientProfileHtml());
+    enhanceProfileWithAccordions();
     $("#settingMealNutrientTracking")?.addEventListener("change", e => { db.settings.mealNutrientTracking = e.target.checked; persistProfilePreference("meal-nutrient-tracking"); renderProfile(); });
-    $("[data-meal-nutrient-group]").forEach(el => el.addEventListener("change", () => { db.settings.mealNutrientGroups = cleanMealNutrientGroups($("[data-meal-nutrient-group]:checked").map(input => input.dataset.mealNutrientGroup)); persistProfilePreference("meal-nutrient-groups"); }));
+    $("[data-meal-nutrient-group]").forEach(el => el.addEventListener("change", () => { db.settings.mealNutrientGroups = cleanMealNutrientGroups(Array.from($("[data-meal-nutrient-group]:checked")).map(input => input.dataset.mealNutrientGroup)); persistProfilePreference("meal-nutrient-groups"); }));
     if (window.Capacitor?.isNativePlatform?.() !== true) {
       $("#app .stack")?.insertAdjacentHTML(
         "beforeend",
