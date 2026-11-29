@@ -5024,6 +5024,19 @@ function formatSleepDuration(hours) {
     dialog.showModal();
   }
 
+  let mealExpandedNutritionDraft = null;
+  function captureExpandedNutrition(data, description) {
+    if (!mealNutrientTrackingEnabled() || !data?.nutrients) return false;
+    const values = {};
+    for (const key of ["protein","carbs","fat","fiber","sugars","sodium", ...EXPANDED_NUTRIENT_KEYS]) {
+      const v = data.nutrients[key];
+      if (typeof v === "number" && Number.isFinite(v) && v >= 0) values[key] = v;
+    }
+    if (!Object.keys(values).length) return false;
+    mealExpandedNutritionDraft = { description, values, source: data.nutrientSource || "ai-unverified" };
+    mealNutritionManuallyEdited = true;
+    return true;
+  }
   function nutritionFromInputs() {
     const get = (id) => {
       const value = $(id)?.value;
@@ -5040,7 +5053,8 @@ function formatSleepDuration(hours) {
       fiber: get("#nutritionFiber"),
       sugars: get("#nutritionSugars"),
       sodium: get("#nutritionSodium"),
-      source: $("#mealNutritionSection")?.dataset.source || "manual",
+      ...(mealExpandedNutritionDraft?.description === $("#mealDescription")?.value.trim() ? mealExpandedNutritionDraft.values : {}),
+      source: mealExpandedNutritionDraft?.description === $("#mealDescription")?.value.trim() ? mealExpandedNutritionDraft.source : $("#mealNutritionSection")?.dataset.source || "manual",
       confidence: $("#mealNutritionSection")?.dataset.confidence || "low",
       basis: $("#mealNutritionSection")?.dataset.basis || "portion courante",
       estimated: $("#mealNutritionSection")?.dataset.estimated !== "false",
@@ -5252,8 +5266,7 @@ function formatSleepDuration(hours) {
     // Feature availability is controlled by config, not a Web-only query parameter.
     const enabled = window.ENERGIE_CONFIG?.calorieAiPilotEnabled === true &&
       !!session && !db.settings?.demoMode && !professionalBetaMode &&
-      !clientProfessionalLink?.id && caloriesVisible() &&
-      calorieAiModeEnabled() && db.settings?.mealEntryMode !== "guided";
+      !clientProfessionalLink?.id && (calorieAiModeEnabled() || mealNutrientTrackingEnabled()) && db.settings?.mealEntryMode !== "guided";
     panel.hidden = !enabled;
     button.hidden = !enabled;
     if (!enabled) return;
@@ -5313,6 +5326,7 @@ function formatSleepDuration(hours) {
         status.textContent = "Aucune estimation suffisamment plausible. Tu peux inscrire les calories toi-même.";
         return;
       }
+      if (!includeCalories) return;
       pendingAiCalorieSuggestion = { kcal, description, source: "ai-unverified" };
       $("#mealAiCaloriesResult").textContent = `≈ ${kcal} kcal · estimation IA`;
       const assumptions = Array.isArray(data?.assumptions) ? data.assumptions.slice(0, 3) : [];
@@ -5338,7 +5352,9 @@ function formatSleepDuration(hours) {
   async function searchMealAiGroundedCalories() {
     const panel = $("#mealAiCaloriesPilot"), btn = $("#searchMealCaloriesAi"),
       status = $("#mealAiCaloriesStatus"), description = $("#mealDescription")?.value.trim() || "";
-    if (!panel || panel.hidden || !btn || !status || !session || !client || !calorieAiModeEnabled()) return;
+    if (!panel || panel.hidden || !btn || !status || !session || !client || !(calorieAiModeEnabled() || mealNutrientTrackingEnabled())) return;
+    const includeNutrients = mealNutrientTrackingEnabled();
+    const includeCalories = calorieAiModeEnabled();
     if (db.settings?.calorieAiConsent !== true) {
       status.textContent = "Active l’autorisation IA dans Profil → Recherche et estimation IA, ou dans « Modifier mes objectifs ».";
       return;
@@ -5379,7 +5395,7 @@ function formatSleepDuration(hours) {
       if (!recipeWithIngredients) {
       const { data, error } = await client.functions.invoke("search-meal-calories", {
         signal: timeoutSignal,
-        body: { description },
+        body: { description, ...(includeNutrients ? { includeNutrients: true } : {}) },
       });
       if (error) throw error;
       if (!calorieAiRequestStillCurrent(requestSnapshot, description)) {
@@ -5422,7 +5438,8 @@ function formatSleepDuration(hours) {
         : NaN;
       const hasWebReferences = data?.searchPerformed === true &&
         Array.isArray(data?.sources) && data.sources.length > 0;
-      if (hasWebReferences && Number.isInteger(webKcal) && webKcal >= 20 && webKcal <= 3500) {
+      if (hasWebReferences && includeNutrients) captureExpandedNutrition(data, description);
+      if (!includeNutrients && hasWebReferences && Number.isInteger(webKcal) && webKcal >= 20 && webKcal <= 3500) {
         pendingAiCalorieSuggestion = { kcal: webKcal, description, source: "web-unconfirmed" };
         $("#mealAiCaloriesResult").textContent = `${webKcal} kcal · valeur trouvée sur le Web`;
         $("#mealAiCaloriesAssumptions").textContent =
@@ -5441,7 +5458,7 @@ function formatSleepDuration(hours) {
       if (timeoutSignal.aborted) throw new Error("calorie-ai-timeout");
       const { data: estimate, error: estimateError } = await client.functions.invoke("estimate-meal-calories", {
         signal: timeoutSignal,
-        body: { description, locale: "fr-CA" },
+        body: { description, locale: window.ENERGIE_LOCALE === "en" ? "en" : "fr-CA", ...(includeNutrients ? { includeNutrients: true } : {}) },
       });
       if (timeoutSignal.aborted) throw new Error("calorie-ai-timeout");
       if (estimateError) {
@@ -5467,6 +5484,13 @@ function formatSleepDuration(hours) {
       }
       if (!calorieAiRequestStillCurrent(requestSnapshot, description)) {
         status.textContent = "Le repas a changé; estimation ignorée.";
+        return;
+      }
+      const gotNutrients = includeNutrients && captureExpandedNutrition(estimate, description);
+      if (!includeCalories && gotNutrients) {
+        completedCalorieAiInputs.add(calorieAiInputSignature(description));
+        status.textContent = window.ENERGIE_LOCALE === "en" ? "✓ Nutrient estimates added" : "✓ Estimations nutritionnelles ajoutées";
+        scheduleFormAutosave($("#mealForm"));
         return;
       }
       const kcal = estimate?.kcal;
@@ -18336,6 +18360,7 @@ function formatSleepDuration(hours) {
     applyMealCompositionLocale();
     const d = ensureDay(db, selectedDate),
       m = id ? d.meals.find((x) => x.id === id) : null;
+    mealExpandedNutritionDraft = m?.nutrition ? { description: String(m.description || "").trim(), values: Object.fromEntries(EXPANDED_NUTRIENT_KEYS.filter(k => m.nutrition[k] != null).map(k => [k,m.nutrition[k]])), source: m.nutrition.source } : null;
     // Réouvrir un repas ne doit pas effacer l'origine photo des ingrédients.
     // Les anciennes traces (sans photoOrigin) restent parfaitement compatibles.
     for (const item of m?.nutrition?.trace?.items || []) {
