@@ -2160,6 +2160,17 @@
     "Apple Santé connecté": "Apple Health connected",
     "Connecter Apple Santé": "Connect Apple Health"
   });
+  // English labels for quick add, beverages, sleep and Solo goals.
+  Object.assign(en, {
+    "À noter une fois aujourd’hui": "Log once today",
+    "Durée, qualité ou commentaire": "Duration, quality or notes",
+    "Contient de la caféine": "Contains caffeine",
+    "Décoche pour un café ou un thé décaféiné": "Uncheck for decaf coffee or tea",
+    "Heure du coucher": "Bedtime",
+    "Heure du réveil": "Wake-up time",
+    "Observer mon sommeil": "Track my sleep",
+    "Durée et habitudes de sommeil": "Sleep duration and habits"
+  });
   function translateString(s){
     let out=translate(s);
     if(locale==='en' && out===s){
