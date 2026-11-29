@@ -431,6 +431,15 @@
   function caloriesVisible() {
     return db.settings?.hideCalories !== true;
   }
+  const MEAL_NUTRIENT_GROUPS = [["macro","Macronutriments","Macronutrients"],["carbs","Glucides détaillés","Carbohydrate details"],["fat","Lipides détaillés","Fat details"],["minerals","Minéraux","Minerals"],["vitamins","Vitamines","Vitamins"]];
+  function cleanMealNutrientGroups(value) {
+    return Array.isArray(value) ? MEAL_NUTRIENT_GROUPS.map(g => g[0]).filter(k => value.includes(k)) : ["macro", "carbs"];
+  }
+  function mealNutrientTrackingEnabled() { return db.settings?.mealNutrientTracking === true; }
+  function mealNutrientProfileHtml() {
+    const en = window.ENERGIE_LOCALE === "en", enabled = mealNutrientTrackingEnabled(), selected = cleanMealNutrientGroups(db.settings.mealNutrientGroups);
+    return `<section class="card meal-nutrient-settings-card"><h3>${en ? "Meal nutrition" : "Éléments nutritionnels des repas"}</h3><p class="muted small">${en ? "Independent of calorie tracking. Estimates may be incomplete." : "Indépendant du suivi des calories. Les estimations peuvent être incomplètes."}</p><label class="toggle-row"><span><strong>${en ? "Track nutrients" : "Suivre les éléments nutritionnels"}</strong></span><input type="checkbox" id="settingMealNutrientTracking" ${enabled ? "checked" : ""}></label>${enabled ? MEAL_NUTRIENT_GROUPS.map(([key,fr,english]) => `<label class="toggle-row"><span>${en ? english : fr}</span><input type="checkbox" data-meal-nutrient-group="${key}" ${selected.includes(key) ? "checked" : ""}></label>`).join("") : ""}</section>`;
+  }
   function nutritionVisibleToViewer() {
     return PROFESSIONAL_MODE_ENABLED && (!!professionalDemoMode || !!professionalBetaMode);
   }
@@ -614,6 +623,8 @@
         insightsEnabled: true,
         nutritionObservations: true,
         nutrientIntakeTracking: false,
+        mealNutrientTracking: false,
+        mealNutrientGroups: ["macro", "carbs"],
         macroTracking: true,
         autoNutritionEstimates: true,
         generalRecommendations: true,
@@ -756,12 +767,13 @@ function formatSleepDuration(hours) {
       ...(item.mealId ? { mealId: String(item.mealId) } : {}),
     };
   }
+  const EXPANDED_NUTRIENT_KEYS = Object.freeze(["saturatedFat","monounsaturatedFat","polyunsaturatedFat","transFat","omega3","omega6","cholesterol","calcium","iron","magnesium","potassium","zinc","phosphorus","copper","manganese","selenium","iodine","vitaminA","vitaminC","vitaminD","vitaminE","vitaminK","vitaminB1","vitaminB2","vitaminB3","vitaminB5","vitaminB6","vitaminB7","vitaminB9","vitaminB12"]);
   function normalNutrition(n) {
     if (!n || typeof n !== "object") return null;
     const val = (k) => {
       if (n[k] == null || n[k] === "" || typeof n[k] === "boolean") return null;
       const x = Number(n[k]);
-      return Number.isFinite(x) && x >= 0 ? Math.round(x * 10) / 10 : null;
+      return Number.isFinite(x) && x >= 0 ? Math.round(x * (EXPANDED_NUTRIENT_KEYS.includes(k) ? 1000 : 10)) / (EXPANDED_NUTRIENT_KEYS.includes(k) ? 1000 : 10) : null;
     };
     const out = {
       calories: val("calories"),
@@ -771,6 +783,7 @@ function formatSleepDuration(hours) {
       fiber: val("fiber"),
       sugars: val("sugars"),
       sodium: val("sodium"),
+      ...Object.fromEntries(EXPANDED_NUTRIENT_KEYS.map(key => [key, val(key)])),
       source: n.source || "manual",
       confidence: n.confidence || "low",
       basis: n.basis || "portion courante",
@@ -790,6 +803,7 @@ function formatSleepDuration(hours) {
       out.fiber,
       out.sugars,
       out.sodium,
+      ...EXPANDED_NUTRIENT_KEYS.map(key => out[key]),
     ].some((v) => v !== null)
       ? out
       : null;
@@ -2156,6 +2170,8 @@ function formatSleepDuration(hours) {
                 showCnfGuidedEntry: preferenceSettings.showCnfGuidedEntry !== false,
                 showCiqualGuidedEntry: preferenceSettings.showCiqualGuidedEntry !== false,
                 macroTracking: preferenceSettings.macroTracking !== false,
+                mealNutrientTracking: preferenceSettings.mealNutrientTracking === true,
+                mealNutrientGroups: cleanMealNutrientGroups(preferenceSettings.mealNutrientGroups),
                 autoNutritionEstimates: preferenceSettings.autoNutritionEstimates !== false,
                 generalRecommendations: preferenceSettings.generalRecommendations !== false,
                 hideFavoriteSuggestion: preferenceSettings.hideFavoriteSuggestion === true,
@@ -2482,7 +2498,8 @@ function formatSleepDuration(hours) {
       if (!pendingJournalView && !savedJournalViewMode() && ["detailed", "summary", "consultation"].includes(pref.journalViewMode)) db.settings.journalViewMode = pref.journalViewMode;
       if (!pendingJournalView && !savedJournalVisibleViews() && Array.isArray(pref.journalVisibleViews) && pref.journalVisibleViews.length)
         db.settings.journalVisibleViews = normalizeJournalVisibleViews(pref.journalVisibleViews);
-      ["hideCalories","showCnfGuidedEntry","showCiqualGuidedEntry","insightsEnabled","nutritionObservations","nutrientIntakeTracking","macroTracking","autoNutritionEstimates","generalRecommendations","hideFavoriteSuggestion","showSources","professionalSupport","shareMealPhotosWithProfessional","feelingReminders","feelingDelayPreferenceSet","seasonalIcons","showRecognizedElements","forceGuidedCnfMealEntry","showEatingReasons","futureMealPlanning","summaryHideCompletedMeals"].forEach((key) => {
+      if (Array.isArray(remoteProfilePreferences.mealNutrientGroups)) db.settings.mealNutrientGroups = cleanMealNutrientGroups(remoteProfilePreferences.mealNutrientGroups);
+      ["mealNutrientTracking","hideCalories","showCnfGuidedEntry","showCiqualGuidedEntry","insightsEnabled","nutritionObservations","nutrientIntakeTracking","macroTracking","autoNutritionEstimates","generalRecommendations","hideFavoriteSuggestion","showSources","professionalSupport","shareMealPhotosWithProfessional","feelingReminders","feelingDelayPreferenceSet","seasonalIcons","showRecognizedElements","forceGuidedCnfMealEntry","showEatingReasons","futureMealPlanning","summaryHideCompletedMeals"].forEach((key) => {
         if (typeof pref[key] === "boolean") db.settings[key] = pref[key];
       });
       if (["free","guided"].includes(pref.mealEntryMode)) db.settings.mealEntryMode = pref.mealEntryMode;
@@ -5007,6 +5024,49 @@ function formatSleepDuration(hours) {
     dialog.showModal();
   }
 
+  let mealExpandedNutritionDraft = null;
+  function renderExpandedNutritionEditor(readOnly = false) {
+    let editor = $("#mealExpandedNutritionEditor");
+    if (!editor) {
+      editor = document.createElement("details");
+      editor.id = "mealExpandedNutritionEditor";
+      editor.className = "card";
+      $("#mealOptionalDetails").after(editor);
+    }
+    editor.hidden = !mealNutrientTrackingEnabled() || db.settings?.mealEntryMode === "guided";
+    if (editor.hidden) return;
+    const en = window.ENERGIE_LOCALE === "en";
+    const description = $("#mealDescription").value.trim();
+    const values = mealExpandedNutritionDraft?.description === description ? mealExpandedNutritionDraft.values : {};
+    const groups = cleanMealNutrientGroups(db.settings.mealNutrientGroups);
+    editor.innerHTML = '<summary>' + (en ? "Edit nutrient values" : "Modifier les valeurs nutritionnelles") + '</summary>' +
+      MEAL_NUTRIENT_GROUPS.filter(g => groups.includes(g[0])).map(([key,fr,english]) =>
+        '<h4>' + (en ? english : fr) + '</h4>' + MEAL_NUTRIENT_FIELDS[key].map(([field,labelFr,labelEn,unit]) =>
+          '<label style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin:6px 0"><span>' + (en ? labelEn : labelFr) + ' (' + unit + ')</span><input style="width:100px" type="number" min="0" step="any" data-nutrient-field="' + field + '" value="' + esc(String(values[field] ?? "")) + '"' + (readOnly ? ' disabled' : '') + '></label>').join("")).join("");
+    editor.oninput = event => {
+      const field = event.target.dataset.nutrientField;
+      if (!field || readOnly) return;
+      const current = $("#mealDescription").value.trim();
+      const previous = mealExpandedNutritionDraft?.description === current ? mealExpandedNutritionDraft.values : {};
+      const raw = event.target.value;
+      mealExpandedNutritionDraft = {description:current, values:{...previous,[field]:raw === "" ? null : Number(raw)}, source:mealExpandedNutritionDraft?.source || "manual"};
+      mealNutritionManuallyEdited = true;
+      scheduleFormAutosave($("#mealForm"));
+    };
+  }
+  function captureExpandedNutrition(data, description) {
+    if (!mealNutrientTrackingEnabled() || !data?.nutrients) return false;
+    const values = {};
+    for (const key of ["protein","carbs","fat","fiber","sugars","sodium", ...EXPANDED_NUTRIENT_KEYS]) {
+      const v = data.nutrients[key];
+      if (typeof v === "number" && Number.isFinite(v) && v >= 0) values[key] = v;
+    }
+    if (!Object.keys(values).length) return false;
+    mealExpandedNutritionDraft = { description, values, source: data.nutrientSource || "ai-unverified" };
+    renderExpandedNutritionEditor();
+    mealNutritionManuallyEdited = true;
+    return true;
+  }
   function nutritionFromInputs() {
     const get = (id) => {
       const value = $(id)?.value;
@@ -5023,7 +5083,8 @@ function formatSleepDuration(hours) {
       fiber: get("#nutritionFiber"),
       sugars: get("#nutritionSugars"),
       sodium: get("#nutritionSodium"),
-      source: $("#mealNutritionSection")?.dataset.source || "manual",
+      ...(mealExpandedNutritionDraft?.description === $("#mealDescription")?.value.trim() ? mealExpandedNutritionDraft.values : {}),
+      source: mealExpandedNutritionDraft?.description === $("#mealDescription")?.value.trim() ? mealExpandedNutritionDraft.source : $("#mealNutritionSection")?.dataset.source || "manual",
       confidence: $("#mealNutritionSection")?.dataset.confidence || "low",
       basis: $("#mealNutritionSection")?.dataset.basis || "portion courante",
       estimated: $("#mealNutritionSection")?.dataset.estimated !== "false",
@@ -5220,7 +5281,7 @@ function formatSleepDuration(hours) {
     button.disabled = aiCallProtection.caloriesPending || completed;
     button.title = completed ? "Estimation déjà réalisée. Modifie le repas pour recommencer." : "Google en priorité, estimation IA au besoin";
     const status = $("#mealAiCaloriesStatus");
-    if (completed && status && !aiCallProtection.caloriesPending) status.textContent = "✓ Calories ajoutées automatiquement · modifiables";
+    if (completed && status && !aiCallProtection.caloriesPending) status.textContent = mealNutrientTrackingEnabled() ? (window.ENERGIE_LOCALE === "en" ? "✓ Estimates added" : "✓ Estimations ajoutées") : "✓ Calories ajoutées automatiquement · modifiables";
     else if (status?.textContent.startsWith("Déjà estimé")) status.textContent = "";
   }
   const CALORIE_AI_COOLDOWN_MS = 20000;
@@ -5235,10 +5296,11 @@ function formatSleepDuration(hours) {
     // Feature availability is controlled by config, not a Web-only query parameter.
     const enabled = window.ENERGIE_CONFIG?.calorieAiPilotEnabled === true &&
       !!session && !db.settings?.demoMode && !professionalBetaMode &&
-      !clientProfessionalLink?.id && caloriesVisible() &&
-      calorieAiModeEnabled() && db.settings?.mealEntryMode !== "guided";
+      !clientProfessionalLink?.id && (calorieAiModeEnabled() || mealNutrientTrackingEnabled()) && db.settings?.mealEntryMode !== "guided";
     panel.hidden = !enabled;
     button.hidden = !enabled;
+    const en = window.ENERGIE_LOCALE === "en";
+    button.textContent = mealNutrientTrackingEnabled() ? (calorieAiModeEnabled() ? (en ? "✨ Estimate calories and nutrients" : "✨ Estimer calories et nutriments") : (en ? "✨ Estimate nutrients" : "✨ Estimer les nutriments")) : (en ? "✨ Estimate with AI" : "✨ Estimer avec l’IA");
     if (!enabled) return;
     const status = $("#mealAiCaloriesStatus");
     if (status && !pendingAiCalorieSuggestion) status.textContent = "";
@@ -5296,6 +5358,7 @@ function formatSleepDuration(hours) {
         status.textContent = "Aucune estimation suffisamment plausible. Tu peux inscrire les calories toi-même.";
         return;
       }
+      if (!includeCalories) return;
       pendingAiCalorieSuggestion = { kcal, description, source: "ai-unverified" };
       $("#mealAiCaloriesResult").textContent = `≈ ${kcal} kcal · estimation IA`;
       const assumptions = Array.isArray(data?.assumptions) ? data.assumptions.slice(0, 3) : [];
@@ -5321,7 +5384,9 @@ function formatSleepDuration(hours) {
   async function searchMealAiGroundedCalories() {
     const panel = $("#mealAiCaloriesPilot"), btn = $("#searchMealCaloriesAi"),
       status = $("#mealAiCaloriesStatus"), description = $("#mealDescription")?.value.trim() || "";
-    if (!panel || panel.hidden || !btn || !status || !session || !client || !calorieAiModeEnabled()) return;
+    if (!panel || panel.hidden || !btn || !status || !session || !client || !(calorieAiModeEnabled() || mealNutrientTrackingEnabled())) return;
+    const includeNutrients = mealNutrientTrackingEnabled();
+    const includeCalories = calorieAiModeEnabled();
     if (db.settings?.calorieAiConsent !== true) {
       status.textContent = "Active l’autorisation IA dans Profil → Recherche et estimation IA, ou dans « Modifier mes objectifs ».";
       return;
@@ -5362,7 +5427,7 @@ function formatSleepDuration(hours) {
       if (!recipeWithIngredients) {
       const { data, error } = await client.functions.invoke("search-meal-calories", {
         signal: timeoutSignal,
-        body: { description },
+        body: { description, ...(includeNutrients ? { includeNutrients: true } : {}) },
       });
       if (error) throw error;
       if (!calorieAiRequestStillCurrent(requestSnapshot, description)) {
@@ -5405,7 +5470,15 @@ function formatSleepDuration(hours) {
         : NaN;
       const hasWebReferences = data?.searchPerformed === true &&
         Array.isArray(data?.sources) && data.sources.length > 0;
-      if (hasWebReferences && Number.isInteger(webKcal) && webKcal >= 20 && webKcal <= 3500) {
+      const webNutrients = hasWebReferences && includeNutrients && captureExpandedNutrition(data, description);
+      const validWebCalories = hasWebReferences && Number.isInteger(webKcal) && webKcal >= 20 && webKcal <= 3500;
+      if (webNutrients && !includeCalories) {
+        completedCalorieAiInputs.add(calorieAiInputSignature(description));
+        status.textContent = "✓ " + (window.ENERGIE_LOCALE === "en" ? "Nutrient estimates added" : "Estimations nutritionnelles ajoutées");
+        scheduleFormAutosave($("#mealForm"));
+        return;
+      }
+      if (includeCalories && validWebCalories && (!includeNutrients || webNutrients)) {
         pendingAiCalorieSuggestion = { kcal: webKcal, description, source: "web-unconfirmed" };
         $("#mealAiCaloriesResult").textContent = `${webKcal} kcal · valeur trouvée sur le Web`;
         $("#mealAiCaloriesAssumptions").textContent =
@@ -5424,7 +5497,7 @@ function formatSleepDuration(hours) {
       if (timeoutSignal.aborted) throw new Error("calorie-ai-timeout");
       const { data: estimate, error: estimateError } = await client.functions.invoke("estimate-meal-calories", {
         signal: timeoutSignal,
-        body: { description, locale: "fr-CA" },
+        body: { description, locale: window.ENERGIE_LOCALE === "en" ? "en" : "fr-CA", ...(includeNutrients ? { includeNutrients: true } : {}) },
       });
       if (timeoutSignal.aborted) throw new Error("calorie-ai-timeout");
       if (estimateError) {
@@ -5452,6 +5525,14 @@ function formatSleepDuration(hours) {
         status.textContent = "Le repas a changé; estimation ignorée.";
         return;
       }
+      const gotNutrients = includeNutrients && captureExpandedNutrition(estimate, description);
+      if (!includeCalories && gotNutrients) {
+        completedCalorieAiInputs.add(calorieAiInputSignature(description));
+        status.textContent = window.ENERGIE_LOCALE === "en" ? "✓ Nutrient estimates added" : "✓ Estimations nutritionnelles ajoutées";
+        scheduleFormAutosave($("#mealForm"));
+        return;
+      }
+      if (!includeCalories) { status.textContent = window.ENERGIE_LOCALE === "en" ? "No nutrient estimates available" : "Aucune estimation nutritionnelle disponible"; return; }
       const kcal = estimate?.kcal;
       if (!Number.isInteger(kcal) || kcal < 20 || kcal > 3500) {
         const explanation = typeof estimate?.explanation === "string" ? estimate.explanation.trim().slice(0, 240) : "";
@@ -8939,6 +9020,22 @@ function formatSleepDuration(hours) {
       });
   }
 
+  const MEAL_NUTRIENT_FIELDS = {"macro":[["protein","Protéines","Protein","g"],["carbs","Glucides","Carbs","g"],["fat","Lipides","Fat","g"]],"carbs":[["fiber","Fibres","Fiber","g"],["sugars","Sucres","Sugars","g"]],"fat":[["saturatedFat","Saturés","Saturated","g"],["monounsaturatedFat","Mono-insaturés","Monounsaturated","g"],["polyunsaturatedFat","Polyinsaturés","Polyunsaturated","g"],["transFat","Trans","Trans","g"],["omega3","Oméga-3","Omega-3","g"],["omega6","Oméga-6","Omega-6","g"],["cholesterol","Cholestérol","Cholesterol","mg"]],"minerals":[["sodium","Sodium","Sodium","mg"],["calcium","Calcium","Calcium","mg"],["iron","Fer","Iron","mg"],["magnesium","Magnésium","Magnesium","mg"],["potassium","Potassium","Potassium","mg"],["zinc","Zinc","Zinc","mg"],["phosphorus","Phosphore","Phosphorus","mg"],["copper","Cuivre","Copper","mg"],["manganese","Manganèse","Manganese","mg"],["selenium","Sélénium","Selenium","µg"],["iodine","Iode","Iodine","µg"]],"vitamins":[["vitaminA","Vitamine A","Vitamin A","µg RAE"],["vitaminC","Vitamine C","Vitamin C","mg"],["vitaminD","Vitamine D","Vitamin D","µg"],["vitaminE","Vitamine E","Vitamin E","mg α-TE"],["vitaminK","Vitamine K","Vitamin K","µg"],["vitaminB1","Vitamine B1","Vitamin B1","mg"],["vitaminB2","Vitamine B2","Vitamin B2","mg"],["vitaminB3","Vitamine B3","Vitamin B3","mg NE"],["vitaminB5","Vitamine B5","Vitamin B5","mg"],["vitaminB6","Vitamine B6","Vitamin B6","mg"],["vitaminB7","Vitamine B7","Vitamin B7","µg"],["vitaminB9","Vitamine B9","Vitamin B9","µg DFE"],["vitaminB12","Vitamine B12","Vitamin B12","µg"]]};
+  function mealNutrientDetailsHtml(meal) {
+    if (!mealNutrientTrackingEnabled()) return "";
+    const en = window.ENERGIE_LOCALE === "en", n = meal?.nutrition || {};
+    const selected = cleanMealNutrientGroups(db.settings.mealNutrientGroups);
+    if (!selected.length) return "";
+    const fmt = new Intl.NumberFormat(en ? "en-CA" : "fr-CA", {maximumFractionDigits:3});
+    const sections = MEAL_NUTRIENT_GROUPS.filter(g => selected.includes(g[0])).map(([key,fr,english]) => {
+      const rows = MEAL_NUTRIENT_FIELDS[key].map(([field,labelFr,labelEn,unit]) => {
+        const value = n[field];
+        return `<div style="display:flex;justify-content:space-between;gap:12px"><span>${en ? labelEn : labelFr}</span><strong>${typeof value === "number" && Number.isFinite(value) ? esc(fmt.format(value) + " " + unit) : "—"}</strong></div>`;
+      }).join("");
+      return `<div style="margin-top:10px"><strong>${en ? english : fr}</strong><div class="muted small">${rows}</div></div>`;
+    }).join("");
+    return `<details class="meal-expanded-nutrition" style="margin-top:8px"><summary class="small" style="cursor:pointer">${en ? "Nutrition details" : "Détails nutritionnels"}</summary><p class="muted tiny">${en ? "Approximate values · — = unknown" : "Valeurs indicatives · — = inconnue"}</p>${sections}</details>`;
+  }
   function mealCard(m, opts = {}) {
     const readOnly = professionalClientReadOnly(),
       feeling = m.feeling;
@@ -8955,13 +9052,13 @@ function formatSleepDuration(hours) {
       !!m.feeling,
       true,
     );
-    return `<article class="card meal-card" data-meal="${m.id}" data-date="${m.date}"><div class="meal-thumb">${(m.photos?.[0]?.url || m.photos?.[0]?.local || m.photoUrl || m.photoLocal) ? `<img src="${esc(m.photos?.[0]?.url || m.photos?.[0]?.local || m.photoUrl || m.photoLocal)}" alt="">` : mealIcon(m.type, m.description)}</div><div class="meal-card-body"><h3 translate="no">${esc(recipeDisplayName(m.description))}</h3>${recipePortionSummary(m.description)}${recipeSourceLinkHtml(m.description)}<div class="meal-meta">${esc(m.time)} · ${mealTypeHtml(m.type)}${opts.showDate ? ` · ${esc(formatDate(m.date))}` : ""}</div>${nutritionVisibleToViewer() && m.nutrition ? `<div class="meal-macros">≈ ${esc(nutritionText(m.nutrition))}</div>` : ""}${feelingPreview}<div class="meal-footer">${beforeCount ? `<span class="chip">Avant · ${beforeCount}</span>` : ""}${feelingEligible && !readOnly ? `<button class="meal-feeling-inline ${feeling ? "is-set" : "is-empty"}" data-feeling="${m.id}" title="${feeling ? "Modifier les ressentis après" : "Ajouter les ressentis après"}">${feeling ? `Après · ${afterCount}` : "Ressenti après"}</button>` : ""}</div>${visibleChanges ? `<div class="meal-card-feeling-changes">${visibleChanges}</div>` : ""}</div>${readOnly ? "" : `<div class="meal-actions">${feelingEligible ? `<button class="feeling-meal" data-feeling="${m.id}" title="${feeling ? "Modifier les ressentis après" : "Ajouter les ressentis après"}">${feeling ? "😊" : "＋😊"}</button>` : ""}<button class="favorite-meal ${favorite ? "is-favorite" : ""}" data-favorite="${m.id}" title="${favorite ? "Retirer des favoris" : "Ajouter aux favoris"}">${favorite ? "★" : "☆"}</button><button class="delete-meal" data-delete="${m.id}" title="Supprimer">×</button></div>`}</article>`;
+    return `<article class="card meal-card" data-meal="${m.id}" data-date="${m.date}"><div class="meal-thumb">${(m.photos?.[0]?.url || m.photos?.[0]?.local || m.photoUrl || m.photoLocal) ? `<img src="${esc(m.photos?.[0]?.url || m.photos?.[0]?.local || m.photoUrl || m.photoLocal)}" alt="">` : mealIcon(m.type, m.description)}</div><div class="meal-card-body"><h3 translate="no">${esc(recipeDisplayName(m.description))}</h3>${recipePortionSummary(m.description)}${recipeSourceLinkHtml(m.description)}<div class="meal-meta">${esc(m.time)} · ${mealTypeHtml(m.type)}${opts.showDate ? ` · ${esc(formatDate(m.date))}` : ""}</div>${nutritionVisibleToViewer() && m.nutrition ? `<div class="meal-macros">≈ ${esc(nutritionText(m.nutrition))}</div>` : ""}${mealNutrientDetailsHtml(m)}${feelingPreview}<div class="meal-footer">${beforeCount ? `<span class="chip">Avant · ${beforeCount}</span>` : ""}${feelingEligible && !readOnly ? `<button class="meal-feeling-inline ${feeling ? "is-set" : "is-empty"}" data-feeling="${m.id}" title="${feeling ? "Modifier les ressentis après" : "Ajouter les ressentis après"}">${feeling ? `Après · ${afterCount}` : "Ressenti après"}</button>` : ""}</div>${visibleChanges ? `<div class="meal-card-feeling-changes">${visibleChanges}</div>` : ""}</div>${readOnly ? "" : `<div class="meal-actions">${feelingEligible ? `<button class="feeling-meal" data-feeling="${m.id}" title="${feeling ? "Modifier les ressentis après" : "Ajouter les ressentis après"}">${feeling ? "😊" : "＋😊"}</button>` : ""}<button class="favorite-meal ${favorite ? "is-favorite" : ""}" data-favorite="${m.id}" title="${favorite ? "Retirer des favoris" : "Ajouter aux favoris"}">${favorite ? "★" : "☆"}</button><button class="delete-meal" data-delete="${m.id}" title="Supprimer">×</button></div>`}</article>`;
   }
   function bindMealCards() {
     $$("[data-meal]").forEach(
       (c) =>
         (c.onclick = (e) => {
-          if (e.target.closest("button")) return;
+          if (e.target.closest("button, .meal-expanded-nutrition")) return;
           selectedDate = c.dataset.date || selectedDate;
           openMeal(c.dataset.meal);
         }),
@@ -16962,6 +17059,9 @@ function formatSleepDuration(hours) {
     }
     // Build the visual Profile groups NOW, before any later binding can interrupt renderProfile().
     enhanceProfileWithAccordions();
+    $("#app .stack")?.insertAdjacentHTML("beforeend", mealNutrientProfileHtml());
+    $("#settingMealNutrientTracking")?.addEventListener("change", e => { db.settings.mealNutrientTracking = e.target.checked; persistProfilePreference("meal-nutrient-tracking"); renderProfile(); });
+    $("[data-meal-nutrient-group]").forEach(el => el.addEventListener("change", () => { db.settings.mealNutrientGroups = cleanMealNutrientGroups($("[data-meal-nutrient-group]:checked").map(input => input.dataset.mealNutrientGroup)); persistProfilePreference("meal-nutrient-groups"); }));
     if (window.Capacitor?.isNativePlatform?.() !== true) {
       $("#app .stack")?.insertAdjacentHTML(
         "beforeend",
@@ -18316,6 +18416,7 @@ function formatSleepDuration(hours) {
     applyMealCompositionLocale();
     const d = ensureDay(db, selectedDate),
       m = id ? d.meals.find((x) => x.id === id) : null;
+    mealExpandedNutritionDraft = m?.nutrition ? { description: String(m.description || "").trim(), values: Object.fromEntries(["protein","carbs","fat","fiber","sugars","sodium", ...EXPANDED_NUTRIENT_KEYS].filter(k => m.nutrition[k] != null).map(k => [k,m.nutrition[k]])), source: m.nutrition.source } : null;
     // Réouvrir un repas ne doit pas effacer l'origine photo des ingrédients.
     // Les anciennes traces (sans photoOrigin) restent parfaitement compatibles.
     for (const item of m?.nutrition?.trace?.items || []) {
@@ -18401,6 +18502,7 @@ function formatSleepDuration(hours) {
     $("#mealOptionalDetails").hidden = !nutritionVisibleToViewer();
     $("#mealOptionalTitle").textContent = "Détails nutritionnels";
     $("#mealNutritionSection").hidden = !nutritionVisibleToViewer();
+    renderExpandedNutritionEditor(readOnly);
     const automaticNutrition = db.settings.autoNutritionEstimates !== false;
     const reopeningEstimate = m?.nutrition && automaticNutrition
       ? estimateNutritionFromText(m.description || "")
