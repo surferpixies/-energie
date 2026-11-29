@@ -5251,7 +5251,7 @@ function formatSleepDuration(hours) {
     button.disabled = aiCallProtection.caloriesPending || completed;
     button.title = completed ? "Estimation déjà réalisée. Modifie le repas pour recommencer." : "Google en priorité, estimation IA au besoin";
     const status = $("#mealAiCaloriesStatus");
-    if (completed && status && !aiCallProtection.caloriesPending) status.textContent = "✓ Calories ajoutées automatiquement · modifiables";
+    if (completed && status && !aiCallProtection.caloriesPending) status.textContent = mealNutrientTrackingEnabled() ? (window.ENERGIE_LOCALE === "en" ? "✓ Estimates added" : "✓ Estimations ajoutées") : "✓ Calories ajoutées automatiquement · modifiables";
     else if (status?.textContent.startsWith("Déjà estimé")) status.textContent = "";
   }
   const CALORIE_AI_COOLDOWN_MS = 20000;
@@ -5269,6 +5269,8 @@ function formatSleepDuration(hours) {
       !clientProfessionalLink?.id && (calorieAiModeEnabled() || mealNutrientTrackingEnabled()) && db.settings?.mealEntryMode !== "guided";
     panel.hidden = !enabled;
     button.hidden = !enabled;
+    const en = window.ENERGIE_LOCALE === "en";
+    button.textContent = mealNutrientTrackingEnabled() ? (calorieAiModeEnabled() ? (en ? "✨ Estimate calories and nutrients" : "✨ Estimer calories et nutriments") : (en ? "✨ Estimate nutrients" : "✨ Estimer les nutriments")) : (en ? "✨ Estimate with AI" : "✨ Estimer avec l’IA");
     if (!enabled) return;
     const status = $("#mealAiCaloriesStatus");
     if (status && !pendingAiCalorieSuggestion) status.textContent = "";
@@ -5438,8 +5440,15 @@ function formatSleepDuration(hours) {
         : NaN;
       const hasWebReferences = data?.searchPerformed === true &&
         Array.isArray(data?.sources) && data.sources.length > 0;
-      if (hasWebReferences && includeNutrients) captureExpandedNutrition(data, description);
-      if (!includeNutrients && hasWebReferences && Number.isInteger(webKcal) && webKcal >= 20 && webKcal <= 3500) {
+      const webNutrients = hasWebReferences && includeNutrients && captureExpandedNutrition(data, description);
+      const validWebCalories = hasWebReferences && Number.isInteger(webKcal) && webKcal >= 20 && webKcal <= 3500;
+      if (webNutrients && !includeCalories) {
+        completedCalorieAiInputs.add(calorieAiInputSignature(description));
+        status.textContent = "✓ " + (window.ENERGIE_LOCALE === "en" ? "Nutrient estimates added" : "Estimations nutritionnelles ajoutées");
+        scheduleFormAutosave($("#mealForm"));
+        return;
+      }
+      if (includeCalories && validWebCalories && (!includeNutrients || webNutrients)) {
         pendingAiCalorieSuggestion = { kcal: webKcal, description, source: "web-unconfirmed" };
         $("#mealAiCaloriesResult").textContent = `${webKcal} kcal · valeur trouvée sur le Web`;
         $("#mealAiCaloriesAssumptions").textContent =
@@ -5493,6 +5502,7 @@ function formatSleepDuration(hours) {
         scheduleFormAutosave($("#mealForm"));
         return;
       }
+      if (!includeCalories) { status.textContent = window.ENERGIE_LOCALE === "en" ? "No nutrient estimates available" : "Aucune estimation nutritionnelle disponible"; return; }
       const kcal = estimate?.kcal;
       if (!Number.isInteger(kcal) || kcal < 20 || kcal > 3500) {
         const explanation = typeof estimate?.explanation === "string" ? estimate.explanation.trim().slice(0, 240) : "";
