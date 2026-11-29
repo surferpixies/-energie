@@ -7,7 +7,7 @@
   const OUTBOX_KEY = "energieRepasOutboxV16";
   const BARCODE_CACHE_KEY = "energieBarcodeProductsV5";
   const CURRENT_VERSION = 93;
-  const APP_RELEASE = "3.56.518";
+  const APP_RELEASE = "3.56.519";
   const Metrics = window.EnergieMetrics;
   // The five explicit positive feelings replace the retired generic neutral choice.
   const POSITIVE_FEELINGS = [
@@ -5030,8 +5030,9 @@ function formatSleepDuration(hours) {
     if (!editor) {
       editor = document.createElement("details");
       editor.id = "mealExpandedNutritionEditor";
-      editor.className = "card";
-      $("#mealOptionalDetails").after(editor);
+      editor.className = "meal-expanded-nutrition";
+      $(".meal-calories-unified-card").appendChild(editor);
+      editor.style.cssText = "margin:12px 0 0;padding:12px 4px 0;border-top:1px solid rgba(100,130,100,.25)";
     }
     editor.hidden = !mealNutrientTrackingEnabled() || db.settings?.mealEntryMode === "guided";
     if (editor.hidden) return;
@@ -5039,7 +5040,7 @@ function formatSleepDuration(hours) {
     const description = $("#mealDescription").value.trim();
     const values = mealExpandedNutritionDraft?.description === description ? mealExpandedNutritionDraft.values : {};
     const groups = cleanMealNutrientGroups(db.settings.mealNutrientGroups);
-    editor.innerHTML = '<summary>' + (en ? "Edit nutrient values" : "Modifier les valeurs nutritionnelles") + '</summary>' +
+    editor.innerHTML = '<summary>' + (en ? "🌿 Edit nutrient values" : "🌿 Modifier les valeurs nutritionnelles") + '</summary>' +
       MEAL_NUTRIENT_GROUPS.filter(g => groups.includes(g[0])).map(([key,fr,english]) =>
         '<h4>' + (en ? english : fr) + '</h4>' + MEAL_NUTRIENT_FIELDS[key].map(([field,labelFr,labelEn,unit]) =>
           '<label style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin:6px 0"><span>' + (en ? labelEn : labelFr) + ' (' + unit + ')</span><input style="width:100px" type="number" min="0" step="any" data-nutrient-field="' + field + '" value="' + esc(String(values[field] ?? "")) + '"' + (readOnly ? ' disabled' : '') + '></label>').join("")).join("");
