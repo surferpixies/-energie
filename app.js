@@ -756,12 +756,13 @@ function formatSleepDuration(hours) {
       ...(item.mealId ? { mealId: String(item.mealId) } : {}),
     };
   }
+  const EXPANDED_NUTRIENT_KEYS = Object.freeze(["saturatedFat","monounsaturatedFat","polyunsaturatedFat","transFat","omega3","omega6","cholesterol","calcium","iron","magnesium","potassium","zinc","phosphorus","copper","manganese","selenium","iodine","vitaminA","vitaminC","vitaminD","vitaminE","vitaminK","vitaminB1","vitaminB2","vitaminB3","vitaminB5","vitaminB6","vitaminB7","vitaminB9","vitaminB12"]);
   function normalNutrition(n) {
     if (!n || typeof n !== "object") return null;
     const val = (k) => {
       if (n[k] == null || n[k] === "" || typeof n[k] === "boolean") return null;
       const x = Number(n[k]);
-      return Number.isFinite(x) && x >= 0 ? Math.round(x * 10) / 10 : null;
+      return Number.isFinite(x) && x >= 0 ? Math.round(x * (EXPANDED_NUTRIENT_KEYS.includes(k) ? 1000 : 10)) / (EXPANDED_NUTRIENT_KEYS.includes(k) ? 1000 : 10) : null;
     };
     const out = {
       calories: val("calories"),
@@ -771,6 +772,7 @@ function formatSleepDuration(hours) {
       fiber: val("fiber"),
       sugars: val("sugars"),
       sodium: val("sodium"),
+      ...Object.fromEntries(EXPANDED_NUTRIENT_KEYS.map(key => [key, val(key)])),
       source: n.source || "manual",
       confidence: n.confidence || "low",
       basis: n.basis || "portion courante",
@@ -790,6 +792,7 @@ function formatSleepDuration(hours) {
       out.fiber,
       out.sugars,
       out.sodium,
+      ...EXPANDED_NUTRIENT_KEYS.map(key => out[key]),
     ].some((v) => v !== null)
       ? out
       : null;
