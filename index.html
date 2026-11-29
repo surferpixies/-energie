@@ -790,7 +790,6 @@
   <script src="journal-indexeddb.js?v=3.56.498"></script>
   <script>
     (() => {
-      if (window.Capacitor?.isNativePlatform?.() || ['ios','android'].includes(window.Capacitor?.getPlatform?.())) return;
       const sdk = window.supabase;
       if (!sdk?.createClient) return;
       const original = sdk.createClient;
@@ -844,7 +843,7 @@
   <script src="meal-entry-guide.js?v=3.56.427-guide-refresh"></script>
   <script src="journal-day-compact.js?v=3.56.453-en"></script>
 
-  <!-- Versioned, web-only wellness notice. No health data is stored here. -->
+  <!-- Versioned wellness notice for web and native platforms. No health data is stored here. -->
   <style>
     #energieWellnessNotice{box-sizing:border-box;width:min(92vw,480px);max-height:88vh;max-height:88dvh;overflow:auto;border:0;border-radius:20px;padding:24px;background:#fff;color:#243b30;box-shadow:0 16px 60px #0003;font:inherit}
     #energieWellnessNotice::backdrop{background:#203b30b3}
@@ -862,7 +861,6 @@
   <dialog id="energieWellnessNotice" aria-labelledby="energieWellnessTitle"></dialog>
   <script>
     (() => {
-      if (window.Capacitor?.isNativePlatform?.() || ['ios','android'].includes(window.Capacitor?.getPlatform?.())) return;
       const key = 'energieWellnessNoticeAccepted:v2';
       let accepted = false;
       try { accepted = !!localStorage.getItem(key); } catch (_) {}
@@ -955,7 +953,7 @@
         const wrap = document.createElement('div');
         wrap.style.cssText = 'display:flex;flex-wrap:wrap;gap:12px;margin:12px 0;font-size:.9rem';
         for (const [fr,eng,frHash,enHash] of [['Conditions d’utilisation','Terms of use','conditions','terms'],['Politique de confidentialité','Privacy policy','confidentialite','privacy']]) {
-          const a = document.createElement('a'); a.textContent = en?eng:fr; a.href = './legal.html?lang='+ (en?'en':'fr')+'#'+(en?enHash:frHash); a.target='_blank'; a.rel='noopener noreferrer'; wrap.append(a);
+          const a = document.createElement('a'); a.textContent = en?eng:fr; a.href = './legal.html?lang='+ (en?'en':'fr')+'#'+(en?enHash:frHash); a.target='_blank'; a.rel='noopener noreferrer'; if (window.Capacitor?.isNativePlatform?.()) { a.href = 'https://surferpixies.github.io/-energie/legal.html?lang='+(en?'en':'fr')+'#'+(en?enHash:frHash); a.addEventListener('click', event => { const browser = window.Capacitor?.Plugins?.Browser; if (!browser?.open) return; event.preventDefault(); browser.open({url:a.href}).catch(() => window.open(a.href,'_blank')); }); } wrap.append(a);
         }
         const contact = document.createElement('a'); contact.href='mailto:contact.energie@icloud.com'; contact.textContent=en?'Contact us':'Nous joindre'; wrap.append(contact);
         return wrap;
