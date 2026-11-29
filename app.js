@@ -8980,6 +8980,22 @@ function formatSleepDuration(hours) {
       });
   }
 
+  const MEAL_NUTRIENT_FIELDS = {"macro":[["protein","Protéines","Protein","g"],["carbs","Glucides","Carbs","g"],["fat","Lipides","Fat","g"]],"carbs":[["fiber","Fibres","Fiber","g"],["sugars","Sucres","Sugars","g"]],"fat":[["saturatedFat","Saturés","Saturated","g"],["monounsaturatedFat","Mono-insaturés","Monounsaturated","g"],["polyunsaturatedFat","Polyinsaturés","Polyunsaturated","g"],["transFat","Trans","Trans","g"],["omega3","Oméga-3","Omega-3","g"],["omega6","Oméga-6","Omega-6","g"],["cholesterol","Cholestérol","Cholesterol","mg"]],"minerals":[["sodium","Sodium","Sodium","mg"],["calcium","Calcium","Calcium","mg"],["iron","Fer","Iron","mg"],["magnesium","Magnésium","Magnesium","mg"],["potassium","Potassium","Potassium","mg"],["zinc","Zinc","Zinc","mg"],["phosphorus","Phosphore","Phosphorus","mg"],["copper","Cuivre","Copper","mg"],["manganese","Manganèse","Manganese","mg"],["selenium","Sélénium","Selenium","µg"],["iodine","Iode","Iodine","µg"]],"vitamins":[["vitaminA","Vitamine A","Vitamin A","µg RAE"],["vitaminC","Vitamine C","Vitamin C","mg"],["vitaminD","Vitamine D","Vitamin D","µg"],["vitaminE","Vitamine E","Vitamin E","mg α-TE"],["vitaminK","Vitamine K","Vitamin K","µg"],["vitaminB1","Vitamine B1","Vitamin B1","mg"],["vitaminB2","Vitamine B2","Vitamin B2","mg"],["vitaminB3","Vitamine B3","Vitamin B3","mg NE"],["vitaminB5","Vitamine B5","Vitamin B5","mg"],["vitaminB6","Vitamine B6","Vitamin B6","mg"],["vitaminB7","Vitamine B7","Vitamin B7","µg"],["vitaminB9","Vitamine B9","Vitamin B9","µg DFE"],["vitaminB12","Vitamine B12","Vitamin B12","µg"]]};
+  function mealNutrientDetailsHtml(meal) {
+    if (!mealNutrientTrackingEnabled()) return "";
+    const en = window.ENERGIE_LOCALE === "en", n = meal?.nutrition || {};
+    const selected = cleanMealNutrientGroups(db.settings.mealNutrientGroups);
+    if (!selected.length) return "";
+    const fmt = new Intl.NumberFormat(en ? "en-CA" : "fr-CA", {maximumFractionDigits:3});
+    const sections = MEAL_NUTRIENT_GROUPS.filter(g => selected.includes(g[0])).map(([key,fr,english]) => {
+      const rows = MEAL_NUTRIENT_FIELDS[key].map(([field,labelFr,labelEn,unit]) => {
+        const value = n[field];
+        return `<div style="display:flex;justify-content:space-between;gap:12px"><span>${en ? labelEn : labelFr}</span><strong>${typeof value === "number" && Number.isFinite(value) ? esc(fmt.format(value) + " " + unit) : "—"}</strong></div>`;
+      }).join("");
+      return `<div style="margin-top:10px"><strong>${en ? english : fr}</strong><div class="muted small">${rows}</div></div>`;
+    }).join("");
+    return `<details class="meal-expanded-nutrition" style="margin-top:8px"><summary class="small" style="cursor:pointer">${en ? "Nutrition details" : "Détails nutritionnels"}</summary><p class="muted tiny">${en ? "Approximate values · — = unknown" : "Valeurs indicatives · — = inconnue"}</p>${sections}</details>`;
+  }
   function mealCard(m, opts = {}) {
     const readOnly = professionalClientReadOnly(),
       feeling = m.feeling;
@@ -8996,13 +9012,13 @@ function formatSleepDuration(hours) {
       !!m.feeling,
       true,
     );
-    return `<article class="card meal-card" data-meal="${m.id}" data-date="${m.date}"><div class="meal-thumb">${(m.photos?.[0]?.url || m.photos?.[0]?.local || m.photoUrl || m.photoLocal) ? `<img src="${esc(m.photos?.[0]?.url || m.photos?.[0]?.local || m.photoUrl || m.photoLocal)}" alt="">` : mealIcon(m.type, m.description)}</div><div class="meal-card-body"><h3 translate="no">${esc(recipeDisplayName(m.description))}</h3>${recipePortionSummary(m.description)}${recipeSourceLinkHtml(m.description)}<div class="meal-meta">${esc(m.time)} · ${mealTypeHtml(m.type)}${opts.showDate ? ` · ${esc(formatDate(m.date))}` : ""}</div>${nutritionVisibleToViewer() && m.nutrition ? `<div class="meal-macros">≈ ${esc(nutritionText(m.nutrition))}</div>` : ""}${feelingPreview}<div class="meal-footer">${beforeCount ? `<span class="chip">Avant · ${beforeCount}</span>` : ""}${feelingEligible && !readOnly ? `<button class="meal-feeling-inline ${feeling ? "is-set" : "is-empty"}" data-feeling="${m.id}" title="${feeling ? "Modifier les ressentis après" : "Ajouter les ressentis après"}">${feeling ? `Après · ${afterCount}` : "Ressenti après"}</button>` : ""}</div>${visibleChanges ? `<div class="meal-card-feeling-changes">${visibleChanges}</div>` : ""}</div>${readOnly ? "" : `<div class="meal-actions">${feelingEligible ? `<button class="feeling-meal" data-feeling="${m.id}" title="${feeling ? "Modifier les ressentis après" : "Ajouter les ressentis après"}">${feeling ? "😊" : "＋😊"}</button>` : ""}<button class="favorite-meal ${favorite ? "is-favorite" : ""}" data-favorite="${m.id}" title="${favorite ? "Retirer des favoris" : "Ajouter aux favoris"}">${favorite ? "★" : "☆"}</button><button class="delete-meal" data-delete="${m.id}" title="Supprimer">×</button></div>`}</article>`;
+    return `<article class="card meal-card" data-meal="${m.id}" data-date="${m.date}"><div class="meal-thumb">${(m.photos?.[0]?.url || m.photos?.[0]?.local || m.photoUrl || m.photoLocal) ? `<img src="${esc(m.photos?.[0]?.url || m.photos?.[0]?.local || m.photoUrl || m.photoLocal)}" alt="">` : mealIcon(m.type, m.description)}</div><div class="meal-card-body"><h3 translate="no">${esc(recipeDisplayName(m.description))}</h3>${recipePortionSummary(m.description)}${recipeSourceLinkHtml(m.description)}<div class="meal-meta">${esc(m.time)} · ${mealTypeHtml(m.type)}${opts.showDate ? ` · ${esc(formatDate(m.date))}` : ""}</div>${nutritionVisibleToViewer() && m.nutrition ? `<div class="meal-macros">≈ ${esc(nutritionText(m.nutrition))}</div>` : ""}${mealNutrientDetailsHtml(m)}${feelingPreview}<div class="meal-footer">${beforeCount ? `<span class="chip">Avant · ${beforeCount}</span>` : ""}${feelingEligible && !readOnly ? `<button class="meal-feeling-inline ${feeling ? "is-set" : "is-empty"}" data-feeling="${m.id}" title="${feeling ? "Modifier les ressentis après" : "Ajouter les ressentis après"}">${feeling ? `Après · ${afterCount}` : "Ressenti après"}</button>` : ""}</div>${visibleChanges ? `<div class="meal-card-feeling-changes">${visibleChanges}</div>` : ""}</div>${readOnly ? "" : `<div class="meal-actions">${feelingEligible ? `<button class="feeling-meal" data-feeling="${m.id}" title="${feeling ? "Modifier les ressentis après" : "Ajouter les ressentis après"}">${feeling ? "😊" : "＋😊"}</button>` : ""}<button class="favorite-meal ${favorite ? "is-favorite" : ""}" data-favorite="${m.id}" title="${favorite ? "Retirer des favoris" : "Ajouter aux favoris"}">${favorite ? "★" : "☆"}</button><button class="delete-meal" data-delete="${m.id}" title="Supprimer">×</button></div>`}</article>`;
   }
   function bindMealCards() {
     $$("[data-meal]").forEach(
       (c) =>
         (c.onclick = (e) => {
-          if (e.target.closest("button")) return;
+          if (e.target.closest("button, .meal-expanded-nutrition")) return;
           selectedDate = c.dataset.date || selectedDate;
           openMeal(c.dataset.meal);
         }),
