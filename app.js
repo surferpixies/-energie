@@ -5025,6 +5025,35 @@ function formatSleepDuration(hours) {
   }
 
   let mealExpandedNutritionDraft = null;
+  function renderExpandedNutritionEditor(readOnly = false) {
+    let editor = $("#mealExpandedNutritionEditor");
+    if (!editor) {
+      editor = document.createElement("details");
+      editor.id = "mealExpandedNutritionEditor";
+      editor.className = "card";
+      $("#mealOptionalDetails").after(editor);
+    }
+    editor.hidden = !mealNutrientTrackingEnabled() || db.settings?.mealEntryMode === "guided";
+    if (editor.hidden) return;
+    const en = window.ENERGIE_LOCALE === "en";
+    const description = $("#mealDescription").value.trim();
+    const values = mealExpandedNutritionDraft?.description === description ? mealExpandedNutritionDraft.values : {};
+    const groups = cleanMealNutrientGroups(db.settings.mealNutrientGroups);
+    editor.innerHTML = '<summary>' + (en ? "Edit nutrient values" : "Modifier les valeurs nutritionnelles") + '</summary>' +
+      MEAL_NUTRIENT_GROUPS.filter(g => groups.includes(g[0])).map(([key,fr,english]) =>
+        '<h4>' + (en ? english : fr) + '</h4>' + MEAL_NUTRIENT_FIELDS[key].map(([field,labelFr,labelEn,unit]) =>
+          '<label style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin:6px 0"><span>' + (en ? labelEn : labelFr) + ' (' + unit + ')</span><input style="width:100px" type="number" min="0" step="any" data-nutrient-field="' + field + '" value="' + esc(String(values[field] ?? "")) + '"' + (readOnly ? ' disabled' : '') + '></label>').join("")).join("");
+    editor.oninput = event => {
+      const field = event.target.dataset.nutrientField;
+      if (!field || readOnly) return;
+      const current = $("#mealDescription").value.trim();
+      const previous = mealExpandedNutritionDraft?.description === current ? mealExpandedNutritionDraft.values : {};
+      const raw = event.target.value;
+      mealExpandedNutritionDraft = {description:current, values:{...previous,[field]:raw === "" ? null : Number(raw)}, source:mealExpandedNutritionDraft?.source || "manual"};
+      mealNutritionManuallyEdited = true;
+      scheduleFormAutosave($("#mealForm"));
+    };
+  }
   function captureExpandedNutrition(data, description) {
     if (!mealNutrientTrackingEnabled() || !data?.nutrients) return false;
     const values = {};
@@ -5034,6 +5063,7 @@ function formatSleepDuration(hours) {
     }
     if (!Object.keys(values).length) return false;
     mealExpandedNutritionDraft = { description, values, source: data.nutrientSource || "ai-unverified" };
+    renderExpandedNutritionEditor();
     mealNutritionManuallyEdited = true;
     return true;
   }
@@ -18386,7 +18416,7 @@ function formatSleepDuration(hours) {
     applyMealCompositionLocale();
     const d = ensureDay(db, selectedDate),
       m = id ? d.meals.find((x) => x.id === id) : null;
-    mealExpandedNutritionDraft = m?.nutrition ? { description: String(m.description || "").trim(), values: Object.fromEntries(EXPANDED_NUTRIENT_KEYS.filter(k => m.nutrition[k] != null).map(k => [k,m.nutrition[k]])), source: m.nutrition.source } : null;
+    mealExpandedNutritionDraft = m?.nutrition ? { description: String(m.description || "").trim(), values: Object.fromEntries(["protein","carbs","fat","fiber","sugars","sodium", ...EXPANDED_NUTRIENT_KEYS].filter(k => m.nutrition[k] != null).map(k => [k,m.nutrition[k]])), source: m.nutrition.source } : null;
     // Réouvrir un repas ne doit pas effacer l'origine photo des ingrédients.
     // Les anciennes traces (sans photoOrigin) restent parfaitement compatibles.
     for (const item of m?.nutrition?.trace?.items || []) {
@@ -18472,6 +18502,7 @@ function formatSleepDuration(hours) {
     $("#mealOptionalDetails").hidden = !nutritionVisibleToViewer();
     $("#mealOptionalTitle").textContent = "Détails nutritionnels";
     $("#mealNutritionSection").hidden = !nutritionVisibleToViewer();
+    renderExpandedNutritionEditor(readOnly);
     const automaticNutrition = db.settings.autoNutritionEstimates !== false;
     const reopeningEstimate = m?.nutrition && automaticNutrition
       ? estimateNutritionFromText(m.description || "")
