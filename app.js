@@ -7,7 +7,7 @@
   const OUTBOX_KEY = "energieRepasOutboxV16";
   const BARCODE_CACHE_KEY = "energieBarcodeProductsV5";
   const CURRENT_VERSION = 93;
-  const APP_RELEASE = "3.56.522";
+  const APP_RELEASE = "3.56.523";
   const Metrics = window.EnergieMetrics;
   // The five explicit positive feelings replace the retired generic neutral choice.
   const POSITIVE_FEELINGS = [
@@ -17145,6 +17145,11 @@ function formatSleepDuration(hours) {
         }
       });
     }
+
+    // Keep device sharing immediately after Discover Énergie, ahead of legal/account footer.
+    const sharingCard = $("#app .stack > .profile-app-sharing-card");
+    const discoverCard = $("#app .stack > [data-profile-accordion=\"help\"]");
+    if (sharingCard && discoverCard) discoverCard.after(sharingCard);
 
 
     bindPersonalProfile();
