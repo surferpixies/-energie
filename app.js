@@ -431,6 +431,15 @@
   function caloriesVisible() {
     return db.settings?.hideCalories !== true;
   }
+  const MEAL_NUTRIENT_GROUPS = [["macro","Macronutriments","Macronutrients"],["carbs","Glucides détaillés","Carbohydrate details"],["fat","Lipides détaillés","Fat details"],["minerals","Minéraux","Minerals"],["vitamins","Vitamines","Vitamins"]];
+  function cleanMealNutrientGroups(value) {
+    return Array.isArray(value) ? MEAL_NUTRIENT_GROUPS.map(g => g[0]).filter(k => value.includes(k)) : ["macro", "carbs"];
+  }
+  function mealNutrientTrackingEnabled() { return db.settings?.mealNutrientTracking === true; }
+  function mealNutrientProfileHtml() {
+    const en = window.ENERGIE_LOCALE === "en", enabled = mealNutrientTrackingEnabled(), selected = cleanMealNutrientGroups(db.settings.mealNutrientGroups);
+    return `<section class="card meal-nutrient-settings-card"><h3>${en ? "Meal nutrition" : "Éléments nutritionnels des repas"}</h3><p class="muted small">${en ? "Independent of calorie tracking. Estimates may be incomplete." : "Indépendant du suivi des calories. Les estimations peuvent être incomplètes."}</p><label class="toggle-row"><span><strong>${en ? "Track nutrients" : "Suivre les éléments nutritionnels"}</strong></span><input type="checkbox" id="settingMealNutrientTracking" ${enabled ? "checked" : ""}></label>${enabled ? MEAL_NUTRIENT_GROUPS.map(([key,fr,english]) => `<label class="toggle-row"><span>${en ? english : fr}</span><input type="checkbox" data-meal-nutrient-group="${key}" ${selected.includes(key) ? "checked" : ""}></label>`).join("") : ""}</section>`;
+  }
   function nutritionVisibleToViewer() {
     return PROFESSIONAL_MODE_ENABLED && (!!professionalDemoMode || !!professionalBetaMode);
   }
@@ -614,6 +623,8 @@
         insightsEnabled: true,
         nutritionObservations: true,
         nutrientIntakeTracking: false,
+        mealNutrientTracking: false,
+        mealNutrientGroups: ["macro", "carbs"],
         macroTracking: true,
         autoNutritionEstimates: true,
         generalRecommendations: true,
@@ -2159,6 +2170,8 @@ function formatSleepDuration(hours) {
                 showCnfGuidedEntry: preferenceSettings.showCnfGuidedEntry !== false,
                 showCiqualGuidedEntry: preferenceSettings.showCiqualGuidedEntry !== false,
                 macroTracking: preferenceSettings.macroTracking !== false,
+                mealNutrientTracking: preferenceSettings.mealNutrientTracking === true,
+                mealNutrientGroups: cleanMealNutrientGroups(preferenceSettings.mealNutrientGroups),
                 autoNutritionEstimates: preferenceSettings.autoNutritionEstimates !== false,
                 generalRecommendations: preferenceSettings.generalRecommendations !== false,
                 hideFavoriteSuggestion: preferenceSettings.hideFavoriteSuggestion === true,
@@ -2485,7 +2498,8 @@ function formatSleepDuration(hours) {
       if (!pendingJournalView && !savedJournalViewMode() && ["detailed", "summary", "consultation"].includes(pref.journalViewMode)) db.settings.journalViewMode = pref.journalViewMode;
       if (!pendingJournalView && !savedJournalVisibleViews() && Array.isArray(pref.journalVisibleViews) && pref.journalVisibleViews.length)
         db.settings.journalVisibleViews = normalizeJournalVisibleViews(pref.journalVisibleViews);
-      ["hideCalories","showCnfGuidedEntry","showCiqualGuidedEntry","insightsEnabled","nutritionObservations","nutrientIntakeTracking","macroTracking","autoNutritionEstimates","generalRecommendations","hideFavoriteSuggestion","showSources","professionalSupport","shareMealPhotosWithProfessional","feelingReminders","feelingDelayPreferenceSet","seasonalIcons","showRecognizedElements","forceGuidedCnfMealEntry","showEatingReasons","futureMealPlanning","summaryHideCompletedMeals"].forEach((key) => {
+      if (Array.isArray(remoteProfilePreferences.mealNutrientGroups)) db.settings.mealNutrientGroups = cleanMealNutrientGroups(remoteProfilePreferences.mealNutrientGroups);
+      ["mealNutrientTracking","hideCalories","showCnfGuidedEntry","showCiqualGuidedEntry","insightsEnabled","nutritionObservations","nutrientIntakeTracking","macroTracking","autoNutritionEstimates","generalRecommendations","hideFavoriteSuggestion","showSources","professionalSupport","shareMealPhotosWithProfessional","feelingReminders","feelingDelayPreferenceSet","seasonalIcons","showRecognizedElements","forceGuidedCnfMealEntry","showEatingReasons","futureMealPlanning","summaryHideCompletedMeals"].forEach((key) => {
         if (typeof pref[key] === "boolean") db.settings[key] = pref[key];
       });
       if (["free","guided"].includes(pref.mealEntryMode)) db.settings.mealEntryMode = pref.mealEntryMode;
@@ -16965,6 +16979,9 @@ function formatSleepDuration(hours) {
     }
     // Build the visual Profile groups NOW, before any later binding can interrupt renderProfile().
     enhanceProfileWithAccordions();
+    $("#app .stack")?.insertAdjacentHTML("beforeend", mealNutrientProfileHtml());
+    $("#settingMealNutrientTracking")?.addEventListener("change", e => { db.settings.mealNutrientTracking = e.target.checked; persistProfilePreference("meal-nutrient-tracking"); renderProfile(); });
+    $("[data-meal-nutrient-group]").forEach(el => el.addEventListener("change", () => { db.settings.mealNutrientGroups = cleanMealNutrientGroups($("[data-meal-nutrient-group]:checked").map(input => input.dataset.mealNutrientGroup)); persistProfilePreference("meal-nutrient-groups"); }));
     if (window.Capacitor?.isNativePlatform?.() !== true) {
       $("#app .stack")?.insertAdjacentHTML(
         "beforeend",
