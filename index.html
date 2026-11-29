@@ -15,7 +15,7 @@
     html,body{margin:0;background:#eef8e7;}
     #splashScreen{position:fixed;inset:0;background:#eef8e7;}
   </style>
-  <link rel="stylesheet" href="styles.css?v=3.56.521-recipe-ai-contrast">
+  <link rel="stylesheet" href="styles.css?v=3.56.522-recipe-ai-contrast">
   <link rel="stylesheet" href="meal-entry-guide.css?v=3.56.199">
   <link rel="stylesheet" href="display-preferences.css?v=3.56.495-journal-views">
   <link rel="stylesheet" href="journal-consultation.css?v=3.56.437-cumulative">
@@ -804,7 +804,7 @@
       sdk.createClient = capture;
     })();
   </script>
-  <script src="app.js?v=3.56.521-recipe-ai-contrast"></script>
+  <script src="app.js?v=3.56.522-recipe-ai-contrast"></script>
   <script>
     // Keep the dinner "+ boisson" shortcut neutral without changing the beverage choices.
     (() => {
@@ -970,7 +970,7 @@
         link.textContent = /^en/i.test(window.ENERGIE_LOCALE || document.documentElement.lang) ? "About Énergie — wellness notice" : "À propos d’Énergie — notice de bien-être";
         link.addEventListener("click", () => { if (!dialog.open) { reviewing = accepted; renderNotice(); dialog.showModal(); } });
         const privacyCard = app.querySelector('.profile-privacy-card');
-        const host = privacyCard || app;
+        const host = privacyCard || app.querySelector('.stack') || app;
         const group = document.createElement('div'); group.id='energieWellnessProfileLink'; link.removeAttribute('id');
         group.append(link,legalLinks()); host.append(group);
       };
