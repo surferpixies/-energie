@@ -7,7 +7,7 @@
   const OUTBOX_KEY = "energieRepasOutboxV16";
   const BARCODE_CACHE_KEY = "energieBarcodeProductsV5";
   const CURRENT_VERSION = 93;
-  const APP_RELEASE = "3.56.519";
+  const APP_RELEASE = "3.56.520";
   const Metrics = window.EnergieMetrics;
   // The five explicit positive feelings replace the retired generic neutral choice.
   const POSITIVE_FEELINGS = [
@@ -16754,6 +16754,7 @@ function formatSleepDuration(hours) {
   // Le questionnaire configure des préférences existantes, sans affecter l'espace Pro.
   const SOLO_GOALS = [
     { id: "calories", icon: "🔥", label: "Suivre mes calories", hint: "Avec la méthode de saisie de mon choix" },
+    { id: "nutrients", icon: "🥗", label: "Suivre les éléments nutritionnels", hint: "Macronutriments, minéraux et vitamines" },
     { id: "reasons", icon: "🧠", label: "Comprendre mes raisons de manger", hint: "Faim, envies et émotions" },
     { id: "feelings", icon: "🌿", label: "Observer mes ressentis", hint: "Digestion, énergie et humeur" },
     { id: "weight", icon: "⚖️", label: "Suivre mon poids", hint: "Retrouver mes mesures dans Observations" },
@@ -16785,6 +16786,7 @@ function formatSleepDuration(hours) {
     const selected = new Set(saved);
     const linked = [
       ["calories", db.settings?.hideCalories !== true],
+      ["nutrients", mealNutrientTrackingEnabled()],
       ["reasons", db.settings?.showEatingReasons !== false],
       ["steps", db.settings?.stepsTracking === true],
     ];
@@ -16799,6 +16801,8 @@ function formatSleepDuration(hours) {
     dialog.querySelectorAll("[data-solo-goal]").forEach(control => {
       control.checked = selected.has(control.dataset.soloGoal);
     });
+    const groups = cleanMealNutrientGroups(db.settings.mealNutrientGroups);
+    dialog.querySelectorAll("[data-solo-nutrient-group]").forEach(input => { input.checked = groups.includes(input.dataset.soloNutrientGroup); });
     const method = "free";
     const methodControl = dialog.querySelector('[name="soloMealMethod"][value="' + method + '"]');
     if (methodControl) methodControl.checked = true;
@@ -16841,6 +16845,8 @@ function formatSleepDuration(hours) {
     db.settings.soloGoals = SOLO_GOALS.map(goal => goal.id).filter(id => selected.has(id));
     db.settings.soloGoalsConfigured = true;
     db.settings.hideCalories = !calories;
+    db.settings.mealNutrientTracking = selected.has("nutrients");
+    db.settings.mealNutrientGroups = cleanMealNutrientGroups(Array.from(dialog.querySelectorAll("[data-solo-nutrient-group]:checked"), input => input.dataset.soloNutrientGroup));
     db.settings.mealEntryMode = "free";
     db.settings.calorieEntryPreference = calorieMethod;
     db.settings.offerAiCaloriesPerMeal = calories && calorieMethod === "ai" && offerAiCalories;
@@ -16862,11 +16868,16 @@ function formatSleepDuration(hours) {
   function syncSoloCalorieMethodOptions(dialog) {
     const calories = dialog.querySelector('[data-solo-goal="calories"]')?.checked === true;
     const choices = dialog.querySelector("#soloCalorieMethodChoices");
-    if (choices) choices.hidden = !calories;
+    if (choices) choices.hidden = !calories && !dialog.querySelector('[data-solo-goal="nutrients"]')?.checked;
+    choices?.querySelectorAll('input[name="soloCalorieMethod"]').forEach(input => { input.closest("label").hidden = !calories; });
+    if (choices?.querySelector("p")) choices.querySelector("p").hidden = !calories;
     const offer = dialog.querySelector("#soloOfferAiCaloriesChoice");
     if (offer) offer.hidden = !calories || dialog.querySelector('[name="soloCalorieMethod"]:checked')?.value !== "ai";
     const consent = dialog.querySelector("#soloCalorieAiConsentChoice");
-    if (consent) consent.hidden = !calories || dialog.querySelector('[name="soloCalorieMethod"]:checked')?.value !== "ai";
+    const nutrients = dialog.querySelector('[data-solo-goal="nutrients"]')?.checked === true;
+    const nutrientChoices = dialog.querySelector("#soloNutrientChoices");
+    if (nutrientChoices) nutrientChoices.hidden = !nutrients;
+    if (consent) consent.hidden = !nutrients && (!calories || dialog.querySelector('[name="soloCalorieMethod"]:checked')?.value !== "ai");
   }
   function mountSoloGoalsInProfile() {
     if (!soloGoalsAvailable()) return;
@@ -16885,7 +16896,7 @@ function formatSleepDuration(hours) {
           ${soloMealMethodChoicesHtml()}
           <p class="solo-goals-section-intro">Qu'aimerais-tu suivre dans Énergie ? Plusieurs choix sont possibles.</p>
           <div class="solo-goals-list">
-            ${SOLO_GOALS.map(goal => `<label class="toggle-row"><span class="solo-goal-copy"><span class="solo-goal-icon" aria-hidden="true">${goal.icon}</span><span class="solo-goal-text"><strong>${esc(goal.label)}</strong><small>${esc(goal.hint)}</small></span></span><input type="checkbox" data-solo-goal="${goal.id}"></label>${goal.id === "calories" ? `<div id="soloCalorieMethodChoices" class="solo-calorie-method-choices" style="padding:8px 12px 12px 22px"><p class="muted small">Comment veux-tu renseigner tes calories ?</p><label class="solo-meal-method-option"><input type="radio" name="soloCalorieMethod" value="manual"><span>Je veux entrer les calories moi-même</span></label><label class="solo-meal-method-option"><input type="radio" name="soloCalorieMethod" value="ai"><span>Je veux utiliser l’IA pour estimer les calories</span></label><label class="solo-meal-method-option" id="soloOfferAiCaloriesChoice"><input type="checkbox" id="soloOfferAiCalories"><span>Me proposer l’estimation par IA à chaque nouveau repas</span></label><label class="solo-meal-method-option" id="soloCalorieAiConsentChoice"><input type="checkbox" id="soloCalorieAiConsent"><span>J’autorise l’envoi de la description de mes repas à Google Gemini lorsque je demande une estimation. <small>Ne pas inclure de renseignements médicaux personnels. Autorisation révocable dans le Profil.</small></span></label><p class="muted tiny">Les calories restent modifiables manuellement. Aucune recherche n’est lancée sans appuyer sur le bouton.</p></div>` : ""}`).join("")}
+            ${SOLO_GOALS.map(goal => `<label class="toggle-row"><span class="solo-goal-copy"><span class="solo-goal-icon" aria-hidden="true">${goal.icon}</span><span class="solo-goal-text"><strong>${esc(goal.id === "nutrients" && window.ENERGIE_LOCALE === "en" ? "Track nutrients" : goal.label)}</strong><small>${esc(goal.id === "nutrients" && window.ENERGIE_LOCALE === "en" ? "Macronutrients, minerals and vitamins" : goal.hint)}</small></span></span><input type="checkbox" data-solo-goal="${goal.id}"></label>${goal.id === "calories" ? `<div id="soloCalorieMethodChoices" class="solo-calorie-method-choices" style="padding:8px 12px 12px 22px"><p class="muted small">Comment veux-tu renseigner tes calories ?</p><label class="solo-meal-method-option"><input type="radio" name="soloCalorieMethod" value="manual"><span>Je veux entrer les calories moi-même</span></label><label class="solo-meal-method-option"><input type="radio" name="soloCalorieMethod" value="ai"><span>Je veux utiliser l’IA pour estimer les calories</span></label><label class="solo-meal-method-option" id="soloOfferAiCaloriesChoice"><input type="checkbox" id="soloOfferAiCalories"><span>Me proposer l’estimation par IA à chaque nouveau repas</span></label><label class="solo-meal-method-option" id="soloCalorieAiConsentChoice"><input type="checkbox" id="soloCalorieAiConsent"><span>J’autorise l’envoi de la description de mes repas à Google Gemini lorsque je demande une estimation. <small>Ne pas inclure de renseignements médicaux personnels. Autorisation révocable dans le Profil.</small></span></label><p class="muted tiny">Les calories restent modifiables manuellement. Aucune recherche n’est lancée sans appuyer sur le bouton.</p></div>` : goal.id === "nutrients" ? `<div id="soloNutrientChoices" class="solo-calorie-method-choices" style="padding:8px 12px 12px 22px">${MEAL_NUTRIENT_GROUPS.map(([key,fr,en]) => `<label class="solo-meal-method-option"><input type="checkbox" data-solo-nutrient-group="${key}"><span>${window.ENERGIE_LOCALE === "en" ? en : fr}</span></label>`).join("")}</div>` : ""}`).join("")}
           </div>
           <p class="muted small" style="margin-top:12px">Les choix de poids, sommeil, hydratation et ressentis indiquent tes centres d'intérêt ; ils ne suppriment aucune donnée et ne modifient pas les autorisations de ton appareil.</p>
           <p class="muted small">Tu peux modifier tes choix en tout temps au sommet du Profil.</p>
